@@ -4,7 +4,14 @@
 
 ## This fork
 
-Aaron's household fork adds Personal and AaronVick pages on top of Actual. Setup for a Mac on the home network, upstream merges, and the MCP server are in [FORK.md](FORK.md). Research notes are in [docs/RESEARCH.md](docs/RESEARCH.md).
+Aaron's fork adds Personal and AaronVick Overview pages on top of Actual. Mac setup is in [docs/MAC.md](docs/MAC.md). Account connections are in [docs/CONNECTIONS.md](docs/CONNECTIONS.md). Upstream merges and the MCP server are in [FORK.md](FORK.md). Research notes are in [docs/RESEARCH.md](docs/RESEARCH.md).
+
+```bash
+git clone --branch cursor/household-finance-fork-e8b5 https://github.com/AaronVick/actual.git ~/actual
+cd ~/actual
+./scripts/mac-setup.sh --dry-run
+./scripts/mac-setup.sh
+```
 
 ## Getting Started
 

@@ -155,6 +155,7 @@ describe('getSidebarMenuItemPath', () => {
   it('uses a top-level path for pages in the sidebar', () => {
     expect(getSidebarMenuItemPath('payees', true)).toBe('/payees');
     expect(getSidebarMenuItemPath('budget', true)).toBe('/budget');
+    expect(getSidebarMenuItemPath('household', true)).toBe('/overview');
   });
 
   it('keeps settings sections under /settings when they are not in the sidebar', () => {

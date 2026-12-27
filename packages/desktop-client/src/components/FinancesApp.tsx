@@ -2,7 +2,14 @@ import React, { useEffect, useEffectEvent, useRef } from 'react';
 import type { ReactElement } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 import { useTranslation } from 'react-i18next';
-import { Route, Routes, useHref, useLocation } from 'react-router';
+import {
+  Navigate,
+  Route,
+  Routes,
+  useHref,
+  useLocation,
+  useParams,
+} from 'react-router';
 
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { theme } from '@actual-app/components/theme';
@@ -56,6 +63,13 @@ import { Titlebar } from './Titlebar';
 import { Tour } from './tour/Tour';
 import { TourAutoOffer } from './tour/TourAutoOffer';
 import { TourProvider } from './tour/TourProvider';
+
+function HouseholdRedirect() {
+  const { page } = useParams();
+  return (
+    <Navigate to={page ? `/overview/${page}` : '/overview/dashboard'} replace />
+  );
+}
 
 function NarrowNotSupported({
   redirectTo = '/budget',
@@ -282,8 +296,13 @@ export function FinancesApp() {
 
                     <Route path="/reports/*" element={<Reports />} />
 
-                    <Route path="/household" element={<HouseholdApp />} />
-                    <Route path="/household/:page" element={<HouseholdApp />} />
+                    <Route path="/overview" element={<HouseholdApp />} />
+                    <Route path="/overview/:page" element={<HouseholdApp />} />
+                    <Route path="/household" element={<HouseholdRedirect />} />
+                    <Route
+                      path="/household/:page"
+                      element={<HouseholdRedirect />}
+                    />
 
                     <Route
                       path="/budget"
@@ -604,6 +623,8 @@ export function FinancesApp() {
                   <Route path="/settings/*" element={<MobileNavTabs />} />
                   <Route path="/notifications" element={<MobileNavTabs />} />
                   <Route path="/reports" element={<MobileNavTabs />} />
+                  <Route path="/overview/*" element={<MobileNavTabs />} />
+                  <Route path="/overview" element={<MobileNavTabs />} />
                   <Route path="/household/*" element={<MobileNavTabs />} />
                   <Route path="/household" element={<MobileNavTabs />} />
                   <Route

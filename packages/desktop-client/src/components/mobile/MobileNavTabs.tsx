@@ -148,8 +148,8 @@ export function MobileNavTabs() {
       Icon: SvgReports,
     },
     {
-      name: t('Household'),
-      path: '/household',
+      name: t('Overview'),
+      path: '/overview',
       style: navTabStyle,
       Icon: SvgReports,
     },

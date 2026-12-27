@@ -4,13 +4,17 @@ import { Trans, useTranslation } from 'react-i18next';
 import { NavLink, useParams } from 'react-router';
 
 import { theme } from '@actual-app/components/theme';
+import { send } from '@actual-app/core/platform/client/connection';
 import {
   accountantCsv,
   allocation,
+  applyHoldings,
+  assertConnectionEntity,
   budgetProgress,
   cashFlow,
   collectAlerts,
   combinedNetWorth,
+  connectionsFor,
   contribute,
   dedupeImport,
   detectSubscriptions,
@@ -20,13 +24,16 @@ import {
   forecastCash,
   formatMoney,
   goalProgress,
+  holdingValue,
   learnFromEdit,
   lowestPoint,
+  mixedAccounts,
   monthGrid,
   monthlySpend,
   netWorth,
   ownerTransfers,
   parseCsv,
+  parseHoldingsCsv,
   payoffPlan,
   performance,
   profitAndLoss,
@@ -39,17 +46,23 @@ import {
   upcoming,
 } from '@actual-app/household';
 import type {
+  Books,
   CategoryRule,
   EntityId,
   Goal,
+  Holding,
   Receipt,
 } from '@actual-app/household';
 
+import { loadBudget } from '#budgetfiles/budgetfilesSlice';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
+import { useMetadataPref } from '#hooks/useMetadataPref';
 import { useNavigate } from '#hooks/useNavigate';
+import { useDispatch } from '#redux';
 import { useTheme } from '#style/theme';
 
 import { BarChart, LineChart } from './charts';
+import { findEntityBudget, loadOpenBooks } from './loadLiveBooks';
 
 const PAGES = [
   ['dashboard', 'Dashboard'],
@@ -64,6 +77,7 @@ const PAGES = [
   ['business', 'AaronVick'],
   ['combined', 'Combined'],
   ['import', 'Import'],
+  ['connections', 'Connections'],
   ['backups', 'Backups'],
   ['rules', 'Rules'],
 ] as const;
@@ -83,6 +97,8 @@ export function HouseholdApp() {
   const { t } = useTranslation();
   const params = useParams();
   const navigate = useNavigate();
+  const dispatch = useDispatch();
+  const [budgetName] = useMetadataPref('budgetName');
   const householdEnabled = useFeatureFlag('householdEnabled');
   const page = (
     PAGES.some(([id]) => id === params.page) ? params.page : 'dashboard'
@@ -126,6 +142,10 @@ export function HouseholdApp() {
       [],
     ),
   );
+  const [extraHoldings, setExtraHoldings] = useState<Holding[]>(() =>
+    readJson(`overview-holdings-${entity}`, []),
+  );
+  const [booksEpoch, setBooksEpoch] = useState(0);
   const [widgets, setWidgets] = useState<Record<string, boolean>>(() =>
     readJson('household-widgets', {
       netWorth: true,
@@ -136,22 +156,83 @@ export function HouseholdApp() {
       alerts: true,
     }),
   );
+  const [demo, setDemo] = useState(
+    () => localStorage.getItem('overview-demo') === '1',
+  );
+  const [liveBooks, setLiveBooks] = useState<Books | null>(null);
+  const [liveError, setLiveError] = useState('');
+  const [loadingBooks, setLoadingBooks] = useState(true);
 
   const accent = entityById(entity).accent;
   const books = useMemo(() => {
-    const next = sampleBooks(entity);
+    if (!demo) {
+      if (!liveBooks) return null;
+      return applyHoldings(
+        {
+          ...liveBooks,
+          goals: liveBooks.goals.map(goal => ({
+            ...goal,
+            saved: goalSaved[goal.id] ?? goal.saved,
+          })),
+        },
+        extraHoldings,
+      );
+    }
+    const next = applyHoldings(sampleBooks(entity), extraHoldings);
     next.transactions = [...next.transactions, ...extraTx];
     next.goals = next.goals.map(goal => ({
       ...goal,
       saved: goalSaved[goal.id] ?? goal.saved,
     }));
     return next;
-  }, [entity, extraTx, goalSaved]);
+  }, [demo, liveBooks, entity, extraTx, extraHoldings, goalSaved]);
 
   useEffect(() => {
     localStorage.setItem('household-entity', entity);
     setExtraTx(readJson(`household-import-${entity}`, []));
+    setExtraHoldings(readJson(`overview-holdings-${entity}`, []));
   }, [entity]);
+
+  useEffect(() => {
+    localStorage.setItem('overview-demo', demo ? '1' : '0');
+    if (demo) {
+      setLoadingBooks(false);
+      setLiveError('');
+      return;
+    }
+    let cancelled = false;
+    setLoadingBooks(true);
+    setLiveError('');
+    void (async () => {
+      try {
+        const file = await findEntityBudget(entity);
+        if (!file) {
+          throw new Error(
+            `No budget file named ${entityById(entity).name}. Open or create that file so this book stays separate.`,
+          );
+        }
+        if (budgetName !== file.name) {
+          await dispatch(loadBudget({ id: file.id }));
+        }
+        const next = await loadOpenBooks(entity, file.name);
+        if (!cancelled) setLiveBooks(next);
+      } catch (error) {
+        if (!cancelled) {
+          setLiveBooks(null);
+          setLiveError(
+            error instanceof Error
+              ? error.message
+              : 'Could not read the open budget',
+          );
+        }
+      } finally {
+        if (!cancelled) setLoadingBooks(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [demo, entity, budgetName, dispatch, booksEpoch]);
 
   useEffect(() => {
     localStorage.setItem('household-rules', JSON.stringify(rules));
@@ -180,7 +261,7 @@ export function HouseholdApp() {
           setPalette(false);
           setQuery('');
           setPaletteIndex(0);
-          void navigate(`/household/${id}`);
+          void navigate(`/overview/${id}`);
         },
       })),
       ...ENTITIES.filter(item =>
@@ -236,7 +317,7 @@ export function HouseholdApp() {
   if (!householdEnabled) {
     return (
       <div style={{ padding: 24, color: theme.pageText }}>
-        Household pages are turned off in experimental settings.
+        Overview pages are turned off in experimental settings.
       </div>
     );
   }
@@ -249,7 +330,7 @@ export function HouseholdApp() {
           setEntity(chosen);
           localStorage.setItem('household-onboarded', '1');
           setOnboarded(true);
-          void navigate('/household/dashboard');
+          void navigate('/overview/dashboard');
         }}
       />
     );
@@ -306,7 +387,7 @@ export function HouseholdApp() {
               color: theme.pageTextLight,
             }}
           >
-            HOUSEHOLD
+            OVERVIEW
           </div>
           <div style={{ fontSize: 22, fontWeight: 650 }}>
             <Trans>Money, clearly</Trans>
@@ -343,6 +424,14 @@ export function HouseholdApp() {
               {item.name}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setDemo(current => !current)}
+            aria-pressed={demo}
+            style={ghostButton}
+          >
+            {demo ? t('Live books') : t('Demo data')}
+          </button>
           <button
             type="button"
             onClick={() =>
@@ -383,7 +472,7 @@ export function HouseholdApp() {
           {PAGES.map(([id, label]) => (
             <NavLink
               key={id}
-              to={`/household/${id}`}
+              to={`/overview/${id}`}
               style={({ isActive }) => ({
                 padding: '8px 10px',
                 borderRadius: 10,
@@ -405,7 +494,37 @@ export function HouseholdApp() {
         </nav>
 
         <main>
-          {page === 'dashboard' && (
+          {!demo && loadingBooks && (
+            <Card title={t('Opening the budget')}>
+              <p style={{ color: theme.pageTextLight }}>
+                <Trans>Reading </Trans>
+                {entityById(entity).name} from the open Actual file.
+              </p>
+            </Card>
+          )}
+          {!demo && !loadingBooks && liveError && (
+            <Card title={t('Budget unavailable')}>
+              <p>{liveError}</p>
+              <button
+                type="button"
+                style={{ ...ghostButton, marginTop: 8 }}
+                onClick={() => setDemo(true)}
+              >
+                <Trans>Use demo data</Trans>
+              </button>
+            </Card>
+          )}
+          {!demo &&
+            books &&
+            books.name.toLowerCase() !==
+              entityById(entity).name.toLowerCase() && (
+              <p style={{ color: theme.pageTextLight, marginTop: 0 }}>
+                <Trans>Showing the open file </Trans>
+                {books.name}. A file named {entityById(entity).name} keeps this
+                book separate.
+              </p>
+            )}
+          {books && page === 'dashboard' && (
             <Dashboard
               books={books}
               accent={accent}
@@ -415,19 +534,25 @@ export function HouseholdApp() {
               setDrill={setDrill}
             />
           )}
-          {page === 'calendar' && (
+          {books && page === 'calendar' && (
             <CalendarPage books={books} accent={accent} />
           )}
-          {page === 'subscriptions' && <SubscriptionsPage books={books} />}
-          {page === 'investments' && (
+          {books && page === 'subscriptions' && (
+            <SubscriptionsPage books={books} />
+          )}
+          {books && page === 'investments' && (
             <InvestmentsPage books={books} accent={accent} />
           )}
-          {page === 'debt' && <DebtPage books={books} accent={accent} />}
-          {page === 'forecast' && (
+          {books && page === 'debt' && (
+            <DebtPage books={books} accent={accent} />
+          )}
+          {books && page === 'forecast' && (
             <ForecastPage books={books} accent={accent} />
           )}
-          {page === 'whatif' && <WhatIfPage books={books} accent={accent} />}
-          {page === 'goals' && (
+          {books && page === 'whatif' && (
+            <WhatIfPage books={books} accent={accent} />
+          )}
+          {books && page === 'goals' && (
             <GoalsPage
               goals={books.goals}
               accent={accent}
@@ -442,7 +567,7 @@ export function HouseholdApp() {
               }
             />
           )}
-          {page === 'search' && (
+          {books && page === 'search' && (
             <SearchPage
               books={books}
               receipts={receipts}
@@ -463,16 +588,57 @@ export function HouseholdApp() {
               }
             />
           )}
-          {page === 'business' && <BusinessPage entity={entity} />}
-          {page === 'combined' && <CombinedPage accent={accent} />}
-          {page === 'import' && (
+          {books && page === 'business' && (
+            <BusinessPage entity={entity} books={books} />
+          )}
+          {books && page === 'combined' && (
+            <CombinedPage accent={accent} demo={demo} current={books} />
+          )}
+          {page === 'connections' && (
+            <ConnectionsPage books={books} entity={entity} />
+          )}
+          {books && page === 'import' && (
             <ImportPage
+              key={entity}
               books={books}
+              demo={demo}
+              entity={entity}
+              onHoldings={async holdings => {
+                for (const holding of holdings) {
+                  assertConnectionEntity(holding.name, entity);
+                }
+                if (!demo) {
+                  for (const holding of holdings) {
+                    const exists = books.accounts.some(
+                      account =>
+                        account.name.toLowerCase() ===
+                        holding.name.toLowerCase(),
+                    );
+                    if (exists) continue;
+                    await send('account-create', {
+                      name: holding.name,
+                      balance: holdingValue(holding) / 100,
+                      offBudget: true,
+                    });
+                  }
+                  setBooksEpoch(current => current + 1);
+                }
+                const next = [...extraHoldings, ...holdings];
+                setExtraHoldings(next);
+                localStorage.setItem(
+                  `overview-holdings-${entity}`,
+                  JSON.stringify(next),
+                );
+              }}
               onImport={rows => {
+                const accountId = books.accounts[0]?.id;
+                if (!accountId) {
+                  return { accepted: [], skipped: [] };
+                }
                 const result = dedupeImport(
                   books.transactions,
                   rows,
-                  books.accounts[0].id,
+                  accountId,
                 );
                 const next = [...extraTx, ...result.accepted];
                 setExtraTx(next);
@@ -484,7 +650,7 @@ export function HouseholdApp() {
               }}
             />
           )}
-          {page === 'backups' && <BackupsPage books={books} />}
+          {books && page === 'backups' && <BackupsPage books={books} />}
           {page === 'rules' && <RulesPage rules={rules} setRules={setRules} />}
         </main>
       </div>
@@ -642,8 +808,8 @@ function Onboarding({
         <p style={{ color: theme.pageTextLight, lineHeight: 1.5 }}>
           Personal holds everyday money. AaronVick holds the company. They stay
           separate, and you can still see a combined net worth when you want it.
-          These screens use sample books so you can try everything before real
-          files are loaded.
+          These screens read the open Personal and AaronVick budget files.
+          Sample data stays available as a demo.
         </p>
         <div
           style={{ display: 'flex', gap: 10, marginTop: 18, flexWrap: 'wrap' }}
@@ -1083,7 +1249,9 @@ function InvestmentsPage({
             }}
           >
             <span>
-              {holding.symbol} · {holding.name}
+              {holding.symbol === holding.name
+                ? holding.name
+                : `${holding.symbol} · ${holding.name}`}
             </span>
             <span>
               {formatMoney(Math.round(holding.shares * holding.price))}
@@ -1475,9 +1643,8 @@ function SearchPage({
   );
 }
 
-function BusinessPage({ entity }: { entity: EntityId }) {
+function BusinessPage({ entity, books }: { entity: EntityId; books: Books }) {
   const { t } = useTranslation();
-  const books = sampleBooks('aaronvick');
   if (entity !== 'aaronvick') {
     return (
       <Card title={t('AaronVick')}>
@@ -1488,10 +1655,12 @@ function BusinessPage({ entity }: { entity: EntityId }) {
       </Card>
     );
   }
-  const month = profitAndLoss(books, '2026-12');
-  const year = profitAndLoss(books, '2026');
-  const flow = cashFlow(books, '2026');
-  const tax = taxReport(books, '2026');
+  const monthKey = books.asOf.slice(0, 7);
+  const yearKey = books.asOf.slice(0, 4);
+  const month = profitAndLoss(books, monthKey);
+  const year = profitAndLoss(books, yearKey);
+  const flow = cashFlow(books, yearKey);
+  const tax = taxReport(books, yearKey);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div
@@ -1502,11 +1671,11 @@ function BusinessPage({ entity }: { entity: EntityId }) {
           gap: 12,
         }}
       >
-        <Metric label={t('December net')} value={formatMoney(month.net)} />
-        <Metric label="2026 net" value={formatMoney(year.net)} />
-        <Metric label="2026 cash flow" value={formatMoney(flow.net)} />
+        <Metric label={t('This month net')} value={formatMoney(month.net)} />
+        <Metric label={`${yearKey} net`} value={formatMoney(year.net)} />
+        <Metric label={`${yearKey} cash flow`} value={formatMoney(flow.net)} />
       </div>
-      <Card title={t('December profit and loss')}>
+      <Card title={t('This month profit and loss')}>
         {month.lines.map(line => (
           <div
             key={line.category}
@@ -1525,7 +1694,7 @@ function BusinessPage({ entity }: { entity: EntityId }) {
           </div>
         ))}
       </Card>
-      <Card title="Tax-deductible 2026">
+      <Card title={t('Tax-deductible {{year}}', { year: yearKey })}>
         <div>
           <Trans>Deductible expenses </Trans>
           {formatMoney(tax.deductible)}
@@ -1534,13 +1703,13 @@ function BusinessPage({ entity }: { entity: EntityId }) {
           type="button"
           style={{ ...ghostButton, marginTop: 8 }}
           onClick={() => {
-            const blob = new Blob([accountantCsv(books, '2026')], {
+            const blob = new Blob([accountantCsv(books, yearKey)], {
               type: 'text/csv',
             });
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = url;
-            link.download = 'aaronvick-2026.csv';
+            link.download = `aaronvick-${yearKey}.csv`;
             link.click();
             URL.revokeObjectURL(url);
           }}
@@ -1552,10 +1721,95 @@ function BusinessPage({ entity }: { entity: EntityId }) {
   );
 }
 
-function CombinedPage({ accent }: { accent: string }) {
+function CombinedPage({
+  accent,
+  demo,
+  current,
+}: {
+  accent: string;
+  demo: boolean;
+  current: Books;
+}) {
   const { t } = useTranslation();
-  const personal = sampleBooks('personal');
-  const business = sampleBooks('aaronvick');
+  const dispatch = useDispatch();
+  const [personal, setPersonal] = useState<Books | null>(
+    demo ? sampleBooks('personal') : null,
+  );
+  const [business, setBusiness] = useState<Books | null>(
+    demo ? sampleBooks('aaronvick') : null,
+  );
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (demo) {
+      setPersonal(sampleBooks('personal'));
+      setBusiness(sampleBooks('aaronvick'));
+      setError('');
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const personalFile = await findEntityBudget('personal');
+        const businessFile = await findEntityBudget('aaronvick');
+        if (!personalFile || !businessFile) {
+          if (!cancelled) {
+            setError(
+              'Create Actual files named Personal and AaronVick to see the combined total.',
+            );
+          }
+          return;
+        }
+        await dispatch(loadBudget({ id: personalFile.id }));
+        const personalBooks = await loadOpenBooks(
+          'personal',
+          personalFile.name,
+        );
+        await dispatch(loadBudget({ id: businessFile.id }));
+        const businessBooks = await loadOpenBooks(
+          'aaronvick',
+          businessFile.name,
+        );
+        const restore = await findEntityBudget(current.entity);
+        if (restore) {
+          await dispatch(loadBudget({ id: restore.id }));
+        }
+        if (!cancelled) {
+          setPersonal(personalBooks);
+          setBusiness(businessBooks);
+          setError('');
+        }
+      } catch (caught) {
+        if (!cancelled) {
+          setError(
+            caught instanceof Error
+              ? caught.message
+              : 'Could not read both books',
+          );
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [demo, current.entity, dispatch]);
+
+  if (error) {
+    return (
+      <Card title={t('Combined net worth')}>
+        <p>{error}</p>
+      </Card>
+    );
+  }
+  if (!personal || !business) {
+    return (
+      <Card title={t('Combined net worth')}>
+        <p style={{ color: theme.pageTextLight }}>
+          Reading Personal and AaronVick without mixing the books.
+        </p>
+      </Card>
+    );
+  }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <Metric
@@ -1588,57 +1842,166 @@ function CombinedPage({ accent }: { accent: string }) {
 
 function ImportPage({
   books,
+  demo,
+  entity,
   onImport,
+  onHoldings,
 }: {
-  books: ReturnType<typeof sampleBooks>;
+  books: Books;
+  demo: boolean;
+  entity: EntityId;
   onImport: (rows: ReturnType<typeof parseCsv>) => {
     accepted: unknown[];
     skipped: unknown[];
   };
+  onHoldings: (holdings: Holding[]) => Promise<void>;
 }) {
   const [text, setText] = useState(
     'date,payee,amount\n2026-12-08,Netflix,-17.99\n2026-12-26,New Cafe,-12.50',
   );
+  const [holdingsText, setHoldingsText] = useState(
+    entity === 'personal'
+      ? 'symbol,name,shares,price,assetClass\nNM,NorthWestern Mutual policy,1,1800.00,Policy\n'
+      : 'symbol,name,shares,price,assetClass\nFXAIX,Fidelity Investments,1,1000.00,Account\n',
+  );
   const [message, setMessage] = useState('');
+  const [holdingsMessage, setHoldingsMessage] = useState('');
   return (
-    <Card title="CSV import">
-      <p style={{ color: theme.pageTextLight }}>
-        OFX and QFX stay on Actual's importer. This path is for a quick CSV with
-        duplicate checks against {books.name}.
-      </p>
-      <textarea
-        value={text}
-        onChange={event => setText(event.target.value)}
-        rows={6}
-        style={{ width: '100%', padding: 8 }}
-      />
-      <button
-        type="button"
-        style={{ ...ghostButton, marginTop: 8 }}
-        onClick={() => {
-          const result = onImport(parseCsv(text));
-          setMessage(
-            `Imported ${result.accepted.length}, skipped ${result.skipped.length} duplicates.`,
-          );
-        }}
-      >
-        <Trans>Import and skip duplicates</Trans>
-      </button>
-      {message && <div style={{ marginTop: 8 }}>{message}</div>}
-    </Card>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <Card title="CSV import">
+        <p style={{ color: theme.pageTextLight }}>
+          OFX and QFX stay on Actual's importer. This path is for a quick CSV
+          with duplicate checks against {books.name}.
+          {!demo &&
+            ' Live books keep imported rows in this view only. Use Actual import to write them into the budget file.'}
+        </p>
+        <textarea
+          value={text}
+          onChange={event => setText(event.target.value)}
+          rows={6}
+          style={{ width: '100%', padding: 8 }}
+        />
+        <button
+          type="button"
+          style={{ ...ghostButton, marginTop: 8 }}
+          onClick={() => {
+            const result = onImport(parseCsv(text));
+            setMessage(
+              `Imported ${result.accepted.length}, skipped ${result.skipped.length} duplicates.`,
+            );
+          }}
+        >
+          <Trans>Import and skip duplicates</Trans>
+        </button>
+        {message && <div style={{ marginTop: 8 }}>{message}</div>}
+      </Card>
+      <Card title="Holdings CSV">
+        <p style={{ color: theme.pageTextLight }}>
+          Use this when a brokerage or policy sync only has a balance, or when
+          SimpleFIN cannot connect. Rows stay on {entityById(entity).name}.
+        </p>
+        <textarea
+          value={holdingsText}
+          onChange={event => setHoldingsText(event.target.value)}
+          rows={5}
+          style={{ width: '100%', padding: 8 }}
+        />
+        <button
+          type="button"
+          style={{ ...ghostButton, marginTop: 8 }}
+          onClick={() => {
+            void onHoldings(parseHoldingsCsv(holdingsText))
+              .then(() => {
+                setHoldingsMessage('Holdings added to this book.');
+              })
+              .catch(error => {
+                setHoldingsMessage(
+                  error instanceof Error
+                    ? error.message
+                    : 'Could not import those holdings.',
+                );
+              });
+          }}
+        >
+          <Trans>Import holdings</Trans>
+        </button>
+        {holdingsMessage && (
+          <div style={{ marginTop: 8 }}>{holdingsMessage}</div>
+        )}
+      </Card>
+    </div>
   );
 }
 
-function BackupsPage({ books }: { books: ReturnType<typeof sampleBooks> }) {
+function ConnectionsPage({
+  books,
+  entity,
+}: {
+  books: Books | null;
+  entity: EntityId;
+}) {
+  const { t } = useTranslation();
+  const mixed = mixedAccounts(
+    (books?.accounts ?? []).map(account => account.name),
+    entity,
+  );
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <Card title={`${entityById(entity).name} connections`}>
+        <p style={{ color: theme.pageTextLight }}>
+          SimpleFIN Bridge is the main path. This book only lists the
+          institutions that belong to {entityById(entity).name}. Open that
+          budget file, then use Actual bank sync with the setup token saved for
+          this book.
+        </p>
+        {connectionsFor(entity).map(connection => (
+          <div
+            key={connection.institution}
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              gap: 12,
+              padding: '8px 0',
+              borderBottom: `1px solid ${theme.tableBorder}`,
+            }}
+          >
+            <span>{connection.institution}</span>
+            <span style={{ color: theme.pageTextLight }}>
+              {connection.method === 'simplefin'
+                ? t('SimpleFIN Bridge')
+                : connection.method}
+              {connection.fallback === 'holdings-csv'
+                ? ' · holdings CSV fallback'
+                : connection.fallback === 'mercury-api'
+                  ? ' · Mercury read-only API fallback'
+                  : ' · OFX, QFX, or CSV fallback'}
+            </span>
+          </div>
+        ))}
+      </Card>
+      {mixed.length > 0 && (
+        <Card title={t('Accounts on the wrong book')}>
+          <p>
+            {mixed.join(', ')} {mixed.length === 1 ? 'belongs' : 'belong'} to
+            the other book. Move {mixed.length === 1 ? 'it' : 'them'} before the
+            next sync so Personal and AaronVick stay separate.
+          </p>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function BackupsPage({ books }: { books: Books }) {
   const { t } = useTranslation();
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
   return (
     <Card title={t('Backups')}>
       <p style={{ color: theme.pageTextLight }}>
-        Download an encrypted copy of the open sample book. Actual's own export
-        is still available from settings. A scheduled local copy can run from
-        the Mac setup script.
+        Download an encrypted copy of the open book. Actual's own export is
+        still available from settings. The Mac setup script takes the nightly
+        SQLite snapshots.
       </p>
       <input
         type="password"

@@ -1,0 +1,20 @@
+{
+  // Sample tailnet policy. Replace the emails and tags with Aaron's.
+  // Devices can reach the Actual UI. Only tagged agent machines can reach MCP.
+  "tagOwners": {
+    "tag:aaron-device": ["autogroup:admin"],
+    "tag:aaron-agent": ["autogroup:admin"]
+  },
+  "acls": [
+    {
+      "action": "accept",
+      "src": ["tag:aaron-device"],
+      "dst": ["tag:aaron-device:443"]
+    },
+    {
+      "action": "accept",
+      "src": ["tag:aaron-device", "tag:aaron-agent"],
+      "dst": ["tag:aaron-device:8765"]
+    }
+  ]
+}

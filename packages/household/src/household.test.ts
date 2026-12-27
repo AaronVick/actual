@@ -11,9 +11,16 @@ import {
 } from './business';
 import { expandSchedules, monthGrid, upcoming } from './calendar';
 import { applyRules, learnFromEdit } from './categorize';
+import {
+  assertConnectionEntity,
+  connectionsFor,
+  entityForInstitution,
+} from './connections';
 import { payoffPlan } from './debt';
 import { forecastCash, lowestPoint } from './forecast';
+import { booksFromActual, monthEnds } from './fromActual';
 import { contribute, goalProgress } from './goals';
+import { applyHoldings, parseHoldingsCsv } from './holdingsCsv';
 import { dedupeImport, parseCsv } from './importCsv';
 import { allocation, performance, portfolioValue } from './investments';
 import {
@@ -189,6 +196,133 @@ describe('search, goals, rules, import, receipts, alerts', () => {
     expect(alerts.some(alert => alert.kind === 'price-change')).toBe(true);
     expect(alerts.some(alert => alert.kind === 'anomaly')).toBe(true);
     expect(alerts.some(alert => alert.kind === 'budget')).toBe(true);
+  });
+});
+
+describe('live books', () => {
+  it('maps an Actual budget into overview books', () => {
+    const books = booksFromActual({
+      entity: 'personal',
+      name: 'Personal',
+      asOf: '2026-12-27',
+      accounts: [
+        { id: 'a1', name: 'Checking', balance: 120000 },
+        { id: 'a2', name: 'Visa', balance: -4000 },
+      ],
+      payees: [{ id: 'p1', name: 'Harbor Market' }],
+      categories: [{ id: 'c1', name: 'Groceries' }],
+      transactions: [
+        {
+          id: 't1',
+          account: 'a1',
+          date: '2026-12-12',
+          amount: -2500,
+          payee: 'p1',
+          category: 'c1',
+        },
+      ],
+      schedules: [
+        {
+          id: 's1',
+          name: 'Rent',
+          next_date: '2027-01-12',
+          _payee: 'p1',
+          _amount: -185000,
+          _date: { frequency: 'monthly', interval: 1 },
+        },
+      ],
+      budgetCells: [{ name: 'budget-c1', value: 45000 }],
+      history: [{ date: '2026-12-27', value: 116000 }],
+    });
+    expect(books.accounts).toHaveLength(2);
+    expect(books.transactions[0]?.payee).toBe('Harbor Market');
+    expect(books.transactions[0]?.category).toBe('Groceries');
+    expect(books.schedules[0]?.cadence).toBe('monthly');
+    expect(books.budget[0]).toEqual({
+      category: 'Groceries',
+      budgeted: 45000,
+      spent: 2500,
+    });
+    expect(books.debts[0]?.balance).toBe(4000);
+    expect(monthEnds('2026-12-27', 2)).toEqual(['2026-11-30', '2026-12-27']);
+  });
+
+  it('turns a balance-only brokerage or policy account into a holding', () => {
+    const books = booksFromActual({
+      entity: 'personal',
+      name: 'Personal',
+      asOf: '2026-12-27',
+      accounts: [
+        { id: 'r1', name: 'Robinhood', balance: 250000, offbudget: true },
+        {
+          id: 'n1',
+          name: 'NorthWestern Mutual policy',
+          balance: 180000,
+          offbudget: true,
+        },
+      ],
+      payees: [],
+      categories: [],
+      transactions: [],
+      schedules: [],
+      budgetCells: [],
+      history: [{ date: '2026-12-27', value: 430000 }],
+    });
+    expect(books.holdings.map(holding => holding.price)).toEqual([
+      250000, 180000,
+    ]);
+    expect(books.holdings[1]?.assetClass).toBe('Policy');
+    expect(books.accounts.every(account => account.kind === 'investment')).toBe(
+      true,
+    );
+  });
+});
+
+describe('connections', () => {
+  it('keeps Personal and AaronVick institutions apart', () => {
+    expect(connectionsFor('personal').map(item => item.institution)).toEqual([
+      'NorthWestern Mutual',
+      'Regions Bank',
+      'E*Trade',
+      'Acorns',
+      'Robinhood',
+    ]);
+    expect(entityForInstitution('Mercury Bank')).toBe('aaronvick');
+    expect(entityForInstitution('E*TRADE')).toBe('personal');
+    expect(() => assertConnectionEntity('Mercury Bank', 'personal')).toThrow(
+      /aaronvick/,
+    );
+    expect(() =>
+      assertConnectionEntity('Regions Bank', 'personal'),
+    ).not.toThrow();
+  });
+
+  it('reads a holdings CSV of policy or brokerage values', () => {
+    const holdings = parseHoldingsCsv(
+      'symbol,name,shares,price,assetClass\nNM,NorthWestern Mutual policy,1,1800.00,Policy\n',
+    );
+    expect(holdings[0]).toMatchObject({
+      name: 'NorthWestern Mutual policy',
+      price: 180000,
+      assetClass: 'Policy',
+    });
+    const books = applyHoldings(
+      booksFromActual({
+        entity: 'personal',
+        name: 'Personal',
+        asOf: '2026-12-27',
+        accounts: [{ id: 'a1', name: 'Checking', balance: 10000 }],
+        payees: [],
+        categories: [],
+        transactions: [],
+        schedules: [],
+        budgetCells: [],
+        history: [{ date: '2026-12-27', value: 10000 }],
+      }),
+      holdings,
+    );
+    expect(books.holdings[0]?.assetClass).toBe('Policy');
+    expect(netWorth(books)).toBe(190000);
   });
 });
 

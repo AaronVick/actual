@@ -1,5 +1,5 @@
 import * as api from '@actual-app/api';
-import { sampleBooks } from '@actual-app/household';
+import { booksFromActual, sampleBooks } from '@actual-app/household';
 import type {
   Books,
   EntityId,
@@ -75,18 +75,14 @@ export class ActualAdapter implements BooksAdapter {
         mapped.push({
           id: account.id,
           name: account.name,
-          kind: 'checking' as const,
+          offbudget: account.offbudget,
+          closed: account.closed,
           balance,
-          offBudget: Boolean(account.offbudget),
         });
       }
       const payees = await api.getPayees();
       const categories = await api.getCategories();
-      const payeeName = new Map(payees.map(payee => [payee.id, payee.name]));
-      const categoryName = new Map(
-        categories.map(category => [category.id, category.name]),
-      );
-      const transactions: Transaction[] = [];
+      const transactions = [];
       for (const account of accounts) {
         const rows = await api.getTransactions(
           account.id,
@@ -96,29 +92,38 @@ export class ActualAdapter implements BooksAdapter {
         for (const row of rows) {
           transactions.push({
             id: row.id,
-            accountId: account.id,
+            account: account.id,
             date: row.date,
-            payee:
-              (row.payee ? payeeName.get(row.payee) : undefined) ??
-              row.imported_payee ??
-              '',
-            category: row.category
-              ? (categoryName.get(row.category) ?? '')
-              : '',
             amount: row.amount ?? 0,
-            notes: row.notes ?? '',
-            tags: [],
+            payee: row.payee,
+            imported_payee: row.imported_payee,
+            category: row.category,
+            notes: row.notes,
           });
         }
       }
-      const fallback = sampleBooks(entity);
-      return {
-        ...fallback,
-        accounts: mapped.length ? mapped : fallback.accounts,
-        transactions: transactions.length
-          ? transactions
-          : fallback.transactions,
-      };
+      if (mapped.length === 0) return sampleBooks(entity);
+      const asOf = new Date().toISOString().slice(0, 10);
+      return booksFromActual({
+        entity,
+        name: this.config.entities[entity],
+        asOf,
+        accounts: mapped,
+        payees,
+        categories,
+        transactions,
+        schedules: [],
+        budgetCells: [],
+        history: [
+          {
+            date: asOf,
+            value: mapped.reduce(
+              (total, account) => total + account.balance,
+              0,
+            ),
+          },
+        ],
+      });
     });
   }
 

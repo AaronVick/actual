@@ -18,3 +18,6 @@ export * from './categorize';
 export * from './importCsv';
 export * from './receipts';
 export * from './backup';
+export * from './fromActual';
+export * from './connections';
+export * from './holdingsCsv';

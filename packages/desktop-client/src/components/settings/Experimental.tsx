@@ -159,7 +159,7 @@ export function ExperimentalFeatures() {
       )}
     >
       <FeatureToggle flag="householdEnabled">
-        <Trans>Household pages</Trans>
+        <Trans>Overview pages</Trans>
       </FeatureToggle>
       <FeatureToggle
         flag="goalTemplatesEnabled"

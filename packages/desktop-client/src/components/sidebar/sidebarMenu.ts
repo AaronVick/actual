@@ -59,6 +59,9 @@ export function getSidebarMenuItemPath(
   id: SidebarMenuItemId,
   isInSidebar: boolean,
 ): string {
+  if (id === 'household') {
+    return '/overview';
+  }
   return isSettingsSection(id) && !isInSidebar ? `/settings/${id}` : `/${id}`;
 }
 
