@@ -20,6 +20,7 @@ import { useNavigate } from '#hooks/useNavigate';
 import { useNewsNotification } from '#hooks/useNewsNotification';
 import { ScrollProvider } from '#hooks/useScrollListener';
 import { useTemplateMigration } from '#hooks/useTemplateMigration';
+import { HouseholdApp } from '#household';
 import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch, useSelector } from '#redux';
 
@@ -280,6 +281,9 @@ export function FinancesApp() {
                     <Route path="/" element={<StartPageRedirect />} />
 
                     <Route path="/reports/*" element={<Reports />} />
+
+                    <Route path="/household" element={<HouseholdApp />} />
+                    <Route path="/household/:page" element={<HouseholdApp />} />
 
                     <Route
                       path="/budget"
@@ -600,6 +604,8 @@ export function FinancesApp() {
                   <Route path="/settings/*" element={<MobileNavTabs />} />
                   <Route path="/notifications" element={<MobileNavTabs />} />
                   <Route path="/reports" element={<MobileNavTabs />} />
+                  <Route path="/household/*" element={<MobileNavTabs />} />
+                  <Route path="/household" element={<MobileNavTabs />} />
                   <Route
                     path="/reports/:dashboardId"
                     element={<MobileNavTabs />}

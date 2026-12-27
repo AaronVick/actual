@@ -26,6 +26,9 @@
       "path": "../loot-core"
     },
     {
+      "path": "../household"
+    },
+    {
       "path": "../plugins-service"
     }
   ],

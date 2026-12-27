@@ -29,6 +29,7 @@ export function useSidebarMenuItemDetails(): Record<
   return {
     budget: { title: t('Budget'), Icon: SvgWallet },
     reports: { title: t('Reports'), Icon: SvgReports },
+    household: { title: t('Household'), Icon: SvgReports },
     schedules: { title: t('Schedules'), Icon: SvgCalendar3 },
     payees: { title: t('Payees'), Icon: SvgUserGroup },
     tags: { title: t('Tags'), Icon: SvgTag },

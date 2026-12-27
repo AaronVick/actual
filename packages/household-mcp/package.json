@@ -1,0 +1,24 @@
+{
+  "name": "@actual-app/household-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "bin": "./src/cli.ts",
+  "type": "module",
+  "scripts": {
+    "start": "tsx --conditions=development src/cli.ts",
+    "test": "vitest --run",
+    "typecheck": "tsc -b tsconfig.json"
+  },
+  "dependencies": {
+    "@actual-app/api": "workspace:*",
+    "@actual-app/household": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.25.1",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.21.0",
+    "typescript": "^6.0.3",
+    "vitest": "^5.0.4"
+  }
+}

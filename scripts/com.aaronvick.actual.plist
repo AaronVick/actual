@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.aaronvick.actual</string>
+  <key>WorkingDirectory</key>
+  <string>/Users/aaron/actual</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/yarn</string>
+    <string>start:server</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>ACTUAL_HOSTNAME</key>
+    <string>127.0.0.1</string>
+    <key>NODE_ENV</key>
+    <string>production</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/tmp/actual-server.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/actual-server.err</string>
+</dict>
+</plist>

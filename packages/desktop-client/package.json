@@ -33,6 +33,7 @@
     "#transactions": "./src/transactions/index.ts",
     "#undo": "./src/undo/index.ts",
     "#global-events": "./src/global-events.ts",
+    "#household": "./src/household/index.ts",
     "#enablebanking": "./src/enablebanking.ts",
     "#gocardless": "./src/gocardless.ts",
     "#i18n": "./src/i18n.ts",
@@ -163,6 +164,7 @@
   "devDependencies": {
     "@actual-app/components": "workspace:*",
     "@actual-app/core": "workspace:*",
+    "@actual-app/household": "workspace:*",
     "@babel/core": "^8.0.7",
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.4.2",

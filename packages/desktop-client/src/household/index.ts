@@ -1,0 +1,1 @@
+export { HouseholdApp } from './HouseholdApp';

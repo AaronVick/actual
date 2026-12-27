@@ -2,6 +2,10 @@
   <img src="/demo.png" alt="Actualbudget" />
 </p>
 
+## This fork
+
+Aaron's household fork adds Personal and AaronVick pages on top of Actual. Setup for a Mac on the home network, upstream merges, and the MCP server are in [FORK.md](FORK.md). Research notes are in [docs/RESEARCH.md](docs/RESEARCH.md).
+
 ## Getting Started
 
 Actual is a local-first personal finance tool. It is 100% free and open-source, written in NodeJS, it has a synchronization element so that all your changes can move between devices without any heavy lifting.
