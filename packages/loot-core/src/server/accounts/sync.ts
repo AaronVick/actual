@@ -170,7 +170,9 @@ async function downloadGoCardlessTransactions(
       startingBalance,
     } = res;
 
-    logger.log('Response:', res);
+    logger.log(
+      `SimpleFIN response: ${Array.isArray(all) ? all.length : 0} transactions`,
+    );
 
     return {
       transactions: all,
@@ -178,7 +180,11 @@ async function downloadGoCardlessTransactions(
       startingBalance,
     };
   } else {
-    logger.log('Response:', res);
+    logger.log(
+      `SimpleFIN response: ${
+        Array.isArray(res.transactions?.all) ? res.transactions.all.length : 0
+      } transactions`,
+    );
 
     return {
       transactions: res.transactions.all,
@@ -273,7 +279,20 @@ async function downloadSimpleFinTransactions(
     };
   }
 
-  logger.log('Response:', retVal);
+  if (batchSync) {
+    for (const [accountId, data] of Object.entries(
+      retVal as Record<string, { transactions?: unknown[] }>,
+    )) {
+      const count = Array.isArray(data?.transactions)
+        ? data.transactions.length
+        : 0;
+      logger.log(`SimpleFIN ${accountId}: ${count} transactions`);
+    }
+  } else {
+    const transactions = (retVal as { transactions?: unknown[] }).transactions;
+    const count = Array.isArray(transactions) ? transactions.length : 0;
+    logger.log(`SimpleFIN response: ${count} transactions`);
+  }
   return retVal;
 }
 
@@ -636,6 +655,7 @@ export type ReconcileTransactionsOptions = MatchTransactionsOptions & {
 export type ReconcileTransactionsResult = {
   added: string[];
   updated: string[];
+  ignored?: number;
   updatedPreview: Array<{
     transaction: TransactionEntity;
     existing?: TransactionEntity;
@@ -664,17 +684,16 @@ export async function reconcileTransactions(
   const updatedPreview = [];
   const existingPayeeMap = new Map<string, string>();
 
-  const {
-    payeesToCreate,
-    transactionsStep1,
-    transactionsStep2,
-    transactionsStep3,
-  } = await matchTransactions(acctId, transactions, {
-    isBankSyncAccount,
-    strictIdChecking,
-    reimportDeleted,
-    payeeNameNormalization,
-  });
+  const { payeesToCreate, transactionsStep3 } = await matchTransactions(
+    acctId,
+    transactions,
+    {
+      isBankSyncAccount,
+      strictIdChecking,
+      reimportDeleted,
+      payeeNameNormalization,
+    },
+  );
 
   // Finally, generate & commit the changes
   for (const { trans, subtransactions, match } of transactionsStep3) {
@@ -797,18 +816,15 @@ export async function reconcileTransactions(
     await batchUpdateTransactions({ added, updated });
   }
 
-  logger.log('Debug data for the operations:', {
-    transactionsStep1,
-    transactionsStep2,
-    transactionsStep3,
-    added,
-    updated,
-    updatedPreview,
-  });
+  const ignored = updatedPreview.filter(item => item.ignored).length;
+  logger.log(
+    `Reconciled account ${acctId}: added ${added.length}, updated ${updated.length}, ignored ${ignored}`,
+  );
 
   return {
     added: added.map(trans => trans.id),
     updated: updated.map(trans => trans.id),
+    ignored,
     updatedPreview,
   };
 }

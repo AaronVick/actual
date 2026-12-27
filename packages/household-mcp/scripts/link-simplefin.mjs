@@ -225,7 +225,12 @@ try {
       console.log(`${book.name} budget is not available to link yet.`);
       continue;
     }
-    await api.downloadBudget(budget.cloudFileId ?? budget.id);
+    const syncId = budget.groupId ?? file.groupId;
+    if (!syncId) {
+      console.log(`${book.name} budget has no sync id yet.`);
+      continue;
+    }
+    await api.downloadBudget(syncId);
 
     let accounts = await localAccounts();
     const linkedIds = new Set(
@@ -304,13 +309,22 @@ try {
 
     if (syncedIds.length > 0) {
       try {
-        const syncResult = await lib.send('accounts-bank-sync', {
+        const syncResult = await lib.send('simplefin-batch-sync', {
           ids: syncedIds,
         });
+        const rows = Array.isArray(syncResult) ? syncResult : [];
         const syncFailed =
-          failed(syncResult) ||
-          (Array.isArray(syncResult) &&
-            syncResult.some(item => item?.res?.errors?.length));
+          failed(syncResult) || rows.some(item => item?.res?.errors?.length);
+        for (const row of rows) {
+          const local = accounts.find(item => item.id === row.accountId);
+          const name = local?.name ?? 'Account';
+          const added = row?.res?.newTransactions?.length ?? 0;
+          const updated = row?.res?.matchedTransactions?.length ?? 0;
+          const ignored = row?.res?.ignoredCount ?? 0;
+          console.log(
+            `Synced ${name} on ${book.name}: added ${added}, updated ${updated}, ignored ${ignored}.`,
+          );
+        }
         if (syncFailed) {
           console.log(`Bank sync did not finish for ${book.name}.`);
         } else {

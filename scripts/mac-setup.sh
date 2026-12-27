@@ -147,8 +147,27 @@ check_native_modules() {
   esac
 }
 
+find_corepack() {
+  local candidate
+  if command -v corepack >/dev/null 2>&1; then
+    command -v corepack
+    return 0
+  fi
+  for candidate in \
+    /opt/homebrew/bin/corepack \
+    /usr/local/bin/corepack \
+    /opt/homebrew/opt/node@22/bin/corepack
+  do
+    if [ -x "$candidate" ]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
 ensure_yarn() {
-  local shim_dir yarn_bin
+  local shim_dir yarn_bin corepack_bin
   prefer_native_path
   if [ -d /opt/homebrew/bin ]; then
     shim_dir="/opt/homebrew/bin"
@@ -156,16 +175,18 @@ ensure_yarn() {
     shim_dir="$(dirname "$(command -v node)")"
   fi
   if [ "$DRY_RUN" = "1" ]; then
+    say "DRY-RUN: find corepack in PATH, /opt/homebrew/bin, /usr/local/bin, or /opt/homebrew/opt/node@22/bin"
     say "DRY-RUN: corepack enable --install-directory $shim_dir"
     say "DRY-RUN: fail before writing launch agents if yarn is missing"
     YARN_BIN="$shim_dir/yarn"
     return 0
   fi
-  if ! command -v corepack >/dev/null 2>&1; then
-    echo "corepack is missing. Native Homebrew Node does not include yarn." >&2
+  corepack_bin="$(find_corepack || true)"
+  if [ -z "$corepack_bin" ]; then
+    echo "corepack is missing. Looked in PATH, /opt/homebrew/bin, /usr/local/bin, and /opt/homebrew/opt/node@22/bin." >&2
     exit 1
   fi
-  if ! corepack enable --install-directory "$shim_dir"; then
+  if ! "$corepack_bin" enable --install-directory "$shim_dir"; then
     echo "Could not install the yarn shim into $shim_dir." >&2
     exit 1
   fi

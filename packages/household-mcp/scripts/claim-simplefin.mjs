@@ -1,4 +1,10 @@
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 
 const serverURL = process.env.ACTUAL_SERVER_URL ?? 'http://127.0.0.1:5006';
@@ -33,6 +39,16 @@ async function listFiles(token) {
   return body?.data ?? [];
 }
 
+async function secretExists(token, fileId, name) {
+  const response = await fetch(`${serverURL}/secret/${name}`, {
+    headers: {
+      'x-actual-token': token,
+      'x-actual-file-id': fileId,
+    },
+  });
+  return response.status === 204;
+}
+
 async function storeSecret(token, fileId, name, value) {
   const response = await fetch(`${serverURL}/secret`, {
     method: 'POST',
@@ -48,9 +64,11 @@ async function storeSecret(token, fileId, name, value) {
   }
 }
 
-async function storeToken(token, fileId, setupToken) {
-  await storeSecret(token, fileId, 'simplefin_token', setupToken);
-  await storeSecret(token, fileId, 'simplefin_accessKey', null);
+function tokenIsNewerThanMarker(tokenPath, markerPath) {
+  if (!existsSync(markerPath)) {
+    return true;
+  }
+  return statSync(tokenPath).mtimeMs > statSync(markerPath).mtimeMs;
 }
 
 const entities = [
@@ -83,11 +101,31 @@ for (const entity of entities) {
     console.log(`${entity.name} budget file is not on the server yet.`);
     continue;
   }
-  await storeToken(token, budget.fileId, setupToken);
+
   const marker = join(
     secretsDir,
     `simplefin-${entity.name.toLowerCase()}.stored`,
   );
+  const hasAccessKey = await secretExists(
+    token,
+    budget.fileId,
+    'simplefin_accessKey',
+  );
+  const newerToken = tokenIsNewerThanMarker(tokenPath, marker);
+
+  if (hasAccessKey && !newerToken) {
+    console.log(
+      `${entity.name} SimpleFIN access key is already stored. Leaving it in place.`,
+    );
+    continue;
+  }
+  if (existsSync(marker) && !newerToken && !hasAccessKey) {
+    console.log(
+      `${entity.name} SimpleFIN access key is missing. Storing the setup token again.`,
+    );
+  }
+
+  await storeSecret(token, budget.fileId, 'simplefin_token', setupToken);
   writeFileSync(marker, 'stored\n', { mode: 0o600 });
   chmodSync(marker, 0o600);
   console.log(`Stored the ${entity.name} SimpleFIN token on that budget only.`);

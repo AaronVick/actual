@@ -59,7 +59,13 @@ if (!budget) {
   await api.shutdown();
   process.exit(1);
 }
-await api.downloadBudget(budget.id ?? budget.cloudFileId);
+const syncId = budget.groupId;
+if (!syncId) {
+  console.error('AaronVick budget has no sync id yet.');
+  await api.shutdown();
+  process.exit(1);
+}
+await api.downloadBudget(syncId);
 const existing = await api.getAccounts();
 let created = 0;
 for (const account of accounts) {

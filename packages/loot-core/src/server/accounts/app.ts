@@ -1398,16 +1398,23 @@ export type SyncResponse = {
   newTransactions: Array<TransactionEntity['id']>;
   matchedTransactions: Array<TransactionEntity['id']>;
   updatedAccounts: Array<AccountEntity['id']>;
+  ignoredCount?: number;
 };
 
 async function handleSyncResponse(
   res: {
     added: Array<TransactionEntity['id']>;
     updated: Array<TransactionEntity['id']>;
+    ignored?: number;
+    updatedPreview?: Array<{ ignored?: boolean }>;
   },
   acctId: string,
 ): Promise<SyncResponse> {
   const { added, updated } = res;
+  const ignoredCount =
+    typeof res.ignored === 'number'
+      ? res.ignored
+      : (res.updatedPreview ?? []).filter(item => item.ignored).length;
   const newTransactions: Array<TransactionEntity['id']> = [];
   const matchedTransactions: Array<TransactionEntity['id']> = [];
   const updatedAccounts: Array<AccountEntity['id']> = [];
@@ -1430,6 +1437,7 @@ async function handleSyncResponse(
     newTransactions,
     matchedTransactions,
     updatedAccounts,
+    ignoredCount,
   };
 }
 
@@ -1665,6 +1673,7 @@ async function simpleFinBatchSync({
       newTransactions: Array<TransactionEntity['id']>;
       matchedTransactions: Array<TransactionEntity['id']>;
       updatedAccounts: Array<AccountEntity['id']>;
+      ignoredCount: number;
     };
   }> = [];
 
@@ -1677,6 +1686,8 @@ async function simpleFinBatchSync({
         error_type: string;
         added: Array<TransactionEntity['id']>;
         updated: Array<TransactionEntity['id']>;
+        ignored?: number;
+        updatedPreview?: Array<{ ignored?: boolean }>;
       };
     }> = await bankSync.simpleFinBatchSync(
       accounts.map(a => ({
@@ -1698,6 +1709,7 @@ async function simpleFinBatchSync({
       const newTransactions: Array<TransactionEntity['id']> = [];
       const matchedTransactions: Array<TransactionEntity['id']> = [];
       const updatedAccounts: Array<AccountEntity['id']> = [];
+      let ignoredCount = 0;
 
       if (syncResponse.res?.error_code) {
         const bankSyncError = {
@@ -1718,6 +1730,7 @@ async function simpleFinBatchSync({
         newTransactions.push(...syncResponseData.newTransactions);
         matchedTransactions.push(...syncResponseData.matchedTransactions);
         updatedAccounts.push(...syncResponseData.updatedAccounts);
+        ignoredCount = syncResponseData.ignoredCount ?? 0;
       } else {
         const emptyResponseError = new Error(
           'Failed syncing account "' + account.name + '": empty response',
@@ -1728,7 +1741,13 @@ async function simpleFinBatchSync({
 
       retVal.push({
         accountId: syncResponse.accountId,
-        res: { errors, newTransactions, matchedTransactions, updatedAccounts },
+        res: {
+          errors,
+          newTransactions,
+          matchedTransactions,
+          updatedAccounts,
+          ignoredCount,
+        },
       });
     }
   } catch (err) {
@@ -1742,6 +1761,7 @@ async function simpleFinBatchSync({
           newTransactions: [],
           matchedTransactions: [],
           updatedAccounts: [],
+          ignoredCount: 0,
         },
       });
     }
