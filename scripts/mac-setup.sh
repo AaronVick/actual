@@ -66,7 +66,7 @@ print_plan() {
   say "Tailscale login is a handoff. This script does not sign in for you."
   say "Bank sync: SimpleFIN Bridge, with a separate setup token per budget file."
   say "A SimpleFIN app connection cannot be limited to certain institutions. Each token can see every account on that SimpleFIN login."
-  say "Claim links only that book's institutions."
+  say "After the tokens are stored, the link script attaches only that book's institutions."
   say "Personal: NorthWestern Mutual, Regions Bank, E*Trade, Acorns, Robinhood."
   say "AaronVick: Mercury Bank now. Fidelity Investments later."
   say "SimpleFIN tokens and the Mercury read-only token stay in $SECRETS_DIR with chmod 600."
@@ -487,11 +487,19 @@ wait_for_server() {
 
 bootstrap_and_budgets() {
   if [ "$DRY_RUN" = "1" ]; then
+    say "DRY-RUN: create $DATA_DIR/api-cache before ensure-budgets"
+    say "DRY-RUN: yarn workspace @actual-app/api run build before ensure-budgets"
     say "DRY-RUN: bootstrap the local server password if needed"
     say "DRY-RUN: create Personal and AaronVick budget files if missing"
     return 0
   fi
   wait_for_server
+  mkdir -p "$DATA_DIR/api-cache"
+  (
+    cd "$REPO_DIR"
+    yarn workspace @actual-app/api run build
+  )
+  check_api_bundle
   local password
   password="$(tr -d '\n' <"$PASSWORD_FILE")"
   curl -s -o /dev/null -X POST "http://127.0.0.1:5006/account/bootstrap" \
@@ -520,6 +528,7 @@ handoff_simplefin() {
   say "Mercury fallback, if SimpleFIN data is unusable: create a Mercury Read Only token and save it to $SECRETS_DIR/mercury.token"
   if [ "$DRY_RUN" = "1" ]; then
     say "DRY-RUN: claim SimpleFIN tokens only when those files exist"
+    say "DRY-RUN: link each book's matching SimpleFIN accounts after the tokens are stored"
     return 0
   fi
   if [ -f "$SECRETS_DIR/simplefin-personal.token" ] || [ -f "$SECRETS_DIR/simplefin-aaronvick.token" ]; then
@@ -529,7 +538,18 @@ handoff_simplefin() {
         ACTUAL_PASSWORD_FILE="$PASSWORD_FILE" \
         ACTUAL_API_DATA_DIR="$DATA_DIR/api-cache" \
         AARON_FINANCE_SECRETS="$SECRETS_DIR" \
-        yarn workspace @actual-app/household-mcp exec tsx "$REPO_DIR/packages/household-mcp/scripts/claim-simplefin.mjs"
+        yarn workspace @actual-app/household-mcp exec node "$REPO_DIR/packages/household-mcp/scripts/claim-simplefin.mjs"
+    )
+    mkdir -p "$DATA_DIR/api-cache"
+    (
+      cd "$REPO_DIR"
+      ACTUAL_SERVER_URL="http://127.0.0.1:5006" \
+        ACTUAL_PASSWORD_FILE="$PASSWORD_FILE" \
+        ACTUAL_API_DATA_DIR="$DATA_DIR/api-cache" \
+        AARON_FINANCE_DATA="$DATA_DIR" \
+        AARON_FINANCE_SECRETS="$SECRETS_DIR" \
+        CONNECTIONS_MAP="$DATA_DIR/connections-map.json" \
+        yarn workspace @actual-app/household-mcp exec tsx "$REPO_DIR/packages/household-mcp/scripts/link-simplefin.mjs"
     )
   fi
   if [ -f "$SECRETS_DIR/mercury.token" ]; then

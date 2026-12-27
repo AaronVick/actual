@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 
 import * as api from '@actual-app/api';
 
@@ -12,6 +12,10 @@ const password = passwordFile
 if (!password) {
   console.error('Server password file is missing.');
   process.exit(1);
+}
+
+if (dataDir) {
+  mkdirSync(dataDir, { recursive: true });
 }
 
 const lib = await api.init({

@@ -28,7 +28,7 @@ The institution search says a connection is offered. It does not say whether a g
 
 Use two SimpleFIN app connections, one token for each budget file. A SimpleFIN app connection cannot be limited to certain institutions. Each token can see every account on that SimpleFIN login.
 
-During claim, the setup script stores each token on the matching budget and links only that book's institutions:
+During setup, the claim script stores each token on the matching budget. The link script then attaches only that book's institutions:
 
 - Personal: NorthWestern Mutual, Regions Bank, E*Trade, Acorns, Robinhood.
 - AaronVick: Mercury Bank now. Fidelity Investments later, when those accounts appear.

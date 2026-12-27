@@ -30,7 +30,7 @@ The script does not sign in to Tailscale or Google for you.
 
 1. Open Tailscale and sign in. Enable MagicDNS and HTTPS in the Tailscale admin console. Leave Funnel off.
 2. Create your own Google Drive OAuth client for the Tokens Workspace, then run `rclone config`. Name the remote `aaron-tokens`.
-3. Create two SimpleFIN app connections, one for Personal and one for AaronVick. A SimpleFIN app connection cannot be limited to certain institutions, and each token can see every account. Save each setup token to the secrets folder named in the script output. Re-run the script after those files exist. Claim stores each token on the matching budget and links only that book's institutions: Personal gets NorthWestern Mutual, Regions Bank, E*Trade, Acorns, and Robinhood; AaronVick gets Mercury Bank now, and Fidelity Investments later. The Overview Connections page shows which institutions belong to the open book.
+3. Create two SimpleFIN app connections, one for Personal and one for AaronVick. A SimpleFIN app connection cannot be limited to certain institutions, and each token can see every account. Save each setup token to the secrets folder named in the script output. Re-run the script after those files exist. Claim stores each token on the matching budget. The link script then attaches only that book's institutions: Personal gets NorthWestern Mutual, Regions Bank, E*Trade, Acorns, and Robinhood; AaronVick gets Mercury Bank now, and Fidelity Investments later. The Overview Connections page shows which institutions belong to the open book.
 
 Sample tailnet rules are in [tailscale-acl.sample.hujson](tailscale-acl.sample.hujson). A later agent machine should join with a tagged ephemeral auth key that can reach only the MCP port.
 

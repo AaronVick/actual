@@ -1,19 +1,9 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-
-import * as api from '@actual-app/api';
-import { accountBelongsToBook } from '@actual-app/household';
 
 const serverURL = process.env.ACTUAL_SERVER_URL ?? 'http://127.0.0.1:5006';
 const passwordFile = process.env.ACTUAL_PASSWORD_FILE;
 const secretsDir = process.env.AARON_FINANCE_SECRETS;
-const dataDir = process.env.ACTUAL_API_DATA_DIR;
 
 if (!passwordFile || !secretsDir) {
   console.error('Password file and secrets directory are required.');
@@ -63,73 +53,20 @@ async function storeToken(token, fileId, setupToken) {
   await storeSecret(token, fileId, 'simplefin_accessKey', null);
 }
 
-function externalAccounts(results) {
-  return (results.accounts ?? []).map(account => ({
-    account_id: account.id,
-    name: account.name,
-    institution: account.org?.name ?? '',
-    orgDomain: account.org?.domain,
-    orgId: account.org?.id,
-    balance: account.balance,
-  }));
-}
-
-async function linkBookAccounts(lib, entityId, entityName) {
-  const results = await lib.send('simplefin-accounts');
-  if (results?.error_code || results?.error) {
-    console.log(
-      `Could not read SimpleFIN accounts for ${entityName}. The token is stored.`,
-    );
-    return;
-  }
-
-  const existing = await api.getAccounts();
-  const existingNames = new Set(
-    existing.map(account => account.name.toLowerCase()),
-  );
-  let linked = 0;
-  let skipped = 0;
-
-  for (const externalAccount of externalAccounts(results)) {
-    const belongs = accountBelongsToBook(
-      entityId,
-      externalAccount.institution,
-      externalAccount.name,
-    );
-    if (!belongs) {
-      skipped += 1;
-      continue;
-    }
-    if (existingNames.has(externalAccount.name.toLowerCase())) {
-      continue;
-    }
-    await lib.send('simplefin-accounts-link', { externalAccount });
-    existingNames.add(externalAccount.name.toLowerCase());
-    linked += 1;
-  }
-
-  console.log(
-    `Linked ${linked} ${entityName} accounts. Left ${skipped} accounts for the other book.`,
-  );
-}
-
 const entities = [
-  { id: 'personal', name: 'Personal', file: 'simplefin-personal.token' },
-  { id: 'aaronvick', name: 'AaronVick', file: 'simplefin-aaronvick.token' },
+  { name: 'Personal', file: 'simplefin-personal.token' },
+  { name: 'AaronVick', file: 'simplefin-aaronvick.token' },
 ];
 
-const token = await login();
-const files = await listFiles(token);
-
-if (dataDir) {
-  mkdirSync(dataDir, { recursive: true });
+let token;
+let files;
+try {
+  token = await login();
+  files = await listFiles(token);
+} catch {
+  console.error('Could not sign in to the local Actual server.');
+  process.exit(1);
 }
-
-const lib = await api.init({
-  serverURL,
-  password,
-  ...(dataDir ? { dataDir } : {}),
-});
 
 for (const entity of entities) {
   const tokenPath = join(secretsDir, entity.file);
@@ -154,25 +91,4 @@ for (const entity of entities) {
   writeFileSync(marker, 'stored\n', { mode: 0o600 });
   chmodSync(marker, 0o600);
   console.log(`Stored the ${entity.name} SimpleFIN token on that budget only.`);
-
-  const budgets = await api.getBudgets();
-  const match = budgets.find(
-    item =>
-      item.cloudFileId === budget.fileId ||
-      (item.name ?? '').toLowerCase() === entity.name.toLowerCase(),
-  );
-  if (!match) {
-    console.log(`${entity.name} budget is not available to link yet.`);
-    continue;
-  }
-  await api.downloadBudget(match.cloudFileId ?? match.id);
-  try {
-    await linkBookAccounts(lib, entity.id, entity.name);
-  } catch {
-    console.log(
-      `Could not link ${entity.name} SimpleFIN accounts. The token is stored.`,
-    );
-  }
 }
-
-await api.shutdown();
