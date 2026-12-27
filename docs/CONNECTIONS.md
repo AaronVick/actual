@@ -26,12 +26,14 @@ The institution search says a connection is offered. It does not say whether a g
 
 ## Keep the books separate
 
-Use two SimpleFIN app connections.
+Use two SimpleFIN app connections, one token for each budget file. A SimpleFIN app connection cannot be limited to certain institutions. Each token can see every account on that SimpleFIN login.
 
-- Personal connection: NorthWestern Mutual, Regions Bank, E*Trade, Acorns, Robinhood. Store that setup token for the Personal budget only.
-- AaronVick connection: Mercury Bank now, Fidelity Investments later. Store that setup token for the AaronVick budget only.
+During claim, the setup script stores each token on the matching budget and links only that book's institutions:
 
-Actual supports SimpleFIN credentials per budget file. A token stored on Personal is not used by AaronVick. Do not put both sets of institutions on one SimpleFIN app connection.
+- Personal: NorthWestern Mutual, Regions Bank, E*Trade, Acorns, Robinhood.
+- AaronVick: Mercury Bank now. Fidelity Investments later, when those accounts appear.
+
+Actual supports SimpleFIN credentials per budget file. A token stored on Personal is not used by AaronVick. Book separation happens when accounts are linked, not by limiting the SimpleFIN app connection.
 
 Setup tokens stay in `~/Library/Application Support/AaronFinance/secrets` with chmod 600. After Actual claims a setup token, the access URL stays in the local server database, and that database file is chmod 600. Tokens and access URLs are not committed, logged, or printed.
 

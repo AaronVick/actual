@@ -1949,10 +1949,10 @@ function ConnectionsPage({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <Card title={`${entityById(entity).name} connections`}>
         <p style={{ color: theme.pageTextLight }}>
-          SimpleFIN Bridge is the main path. This book only lists the
-          institutions that belong to {entityById(entity).name}. Open that
-          budget file, then use Actual bank sync with the setup token saved for
-          this book.
+          SimpleFIN Bridge is the main path. A SimpleFIN token can see every
+          account. This book only lists the institutions that belong to{' '}
+          {entityById(entity).name}. Setup links only those institutions into
+          this budget.
         </p>
         {connectionsFor(entity).map(connection => (
           <div

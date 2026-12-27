@@ -62,8 +62,14 @@ export const INSTITUTION_CONNECTIONS: InstitutionConnection[] = [
     entity: 'aaronvick',
     method: 'simplefin',
     fallback: 'holdings-csv',
-    match: ['fidelity investments', 'fidelity'],
+    match: ['fidelity investments'],
   },
+];
+
+const EXCLUDED_INSTITUTIONS = [
+  'credit union',
+  'gold card',
+  'robinhood banking',
 ];
 
 function normalize(value: string): string {
@@ -77,10 +83,23 @@ export function connectionsFor(entity: EntityId): InstitutionConnection[] {
   return INSTITUTION_CONNECTIONS.filter(item => item.entity === entity);
 }
 
+function isExcludedInstitution(name: string): boolean {
+  const wanted = normalize(name);
+  if (EXCLUDED_INSTITUTIONS.some(token => wanted.includes(token))) {
+    return true;
+  }
+  return (
+    wanted.includes('fidelity') && !wanted.includes('fidelity investments')
+  );
+}
+
 export function connectionForInstitution(
   name: string,
 ): InstitutionConnection | null {
   const wanted = normalize(name);
+  if (!wanted || isExcludedInstitution(wanted)) {
+    return null;
+  }
   const matches = INSTITUTION_CONNECTIONS.filter(item =>
     item.match.some(token => wanted.includes(normalize(token))),
   );
@@ -94,6 +113,16 @@ export function connectionForInstitution(
 
 export function entityForInstitution(name: string): EntityId | null {
   return connectionForInstitution(name)?.entity ?? null;
+}
+
+export function accountBelongsToBook(
+  entity: EntityId,
+  institution: string,
+  accountName = '',
+): boolean {
+  const owner =
+    entityForInstitution(institution) ?? entityForInstitution(accountName);
+  return owner === entity;
 }
 
 export function assertConnectionEntity(

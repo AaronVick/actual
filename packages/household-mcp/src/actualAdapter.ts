@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs';
+
 import * as api from '@actual-app/api';
 import { booksFromActual, sampleBooks } from '@actual-app/household';
 import type {
@@ -31,6 +33,9 @@ export class ActualAdapter implements BooksAdapter {
 
   private async ensure(): Promise<void> {
     if (this.ready) return;
+    if (this.config.dataDir) {
+      mkdirSync(this.config.dataDir, { recursive: true });
+    }
     if (this.config.serverURL) {
       if (!this.config.password) {
         throw new Error('ACTUAL_PASSWORD is required when a server URL is set');

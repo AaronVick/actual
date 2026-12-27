@@ -10,6 +10,7 @@ source "$SCRIPT_DIR/mac-common.sh"
 
 DRY_RUN=0
 LAN_ONLY=0
+YARN_BIN=""
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
@@ -64,6 +65,8 @@ print_plan() {
   say "Network: bind Actual and MCP to 127.0.0.1. Tailscale Serve publishes HTTPS on the tailnet. Funnel stays off. No router port forwarding."
   say "Tailscale login is a handoff. This script does not sign in for you."
   say "Bank sync: SimpleFIN Bridge, with a separate setup token per budget file."
+  say "A SimpleFIN app connection cannot be limited to certain institutions. Each token can see every account on that SimpleFIN login."
+  say "Claim links only that book's institutions."
   say "Personal: NorthWestern Mutual, Regions Bank, E*Trade, Acorns, Robinhood."
   say "AaronVick: Mercury Bank now. Fidelity Investments later."
   say "SimpleFIN tokens and the Mercury read-only token stay in $SECRETS_DIR with chmod 600."
@@ -106,21 +109,93 @@ check_arm64_node() {
 }
 
 check_native_modules() {
-  local module
-  module="$(find "$REPO_DIR/node_modules" -name 'better_sqlite3.node' -print -quit 2>/dev/null || true)"
+  local node_bin module
+  node_bin="$(command -v node)"
+  if ! (
+    cd "$REPO_DIR"
+    "$node_bin" -e "require('better-sqlite3')"
+  ); then
+    echo "better-sqlite3 failed to load under $node_bin ($("$node_bin" -p 'process.version'))." >&2
+    exit 1
+  fi
+  module="$(
+    cd "$REPO_DIR"
+    "$node_bin" -e '
+      const fs = require("fs");
+      const path = require("path");
+      const root = path.dirname(require.resolve("better-sqlite3/package.json"));
+      const candidates = [
+        path.join(root, "build", "Release", "better_sqlite3.node"),
+        path.join(root, "prebuilds", process.platform + "-" + process.arch + ".node"),
+      ];
+      const found = candidates.find(item => fs.existsSync(item));
+      if (found) process.stdout.write(found);
+    '
+  )"
   if [ -z "$module" ]; then
-    warn "better-sqlite3 native module was not found yet."
+    say "better-sqlite3 loaded under $node_bin."
     return 0
   fi
   say "native module: $module"
   file "$module" || true
   case "$(file "$module")" in
-    *arm64*) ;;
+    *arm64* | *aarch64*) ;;
     *)
       echo "better-sqlite3 is not an arm64 binary. Reinstall with arm64 Node." >&2
       exit 1
       ;;
   esac
+}
+
+ensure_yarn() {
+  local shim_dir yarn_bin
+  prefer_native_path
+  if [ -d /opt/homebrew/bin ]; then
+    shim_dir="/opt/homebrew/bin"
+  else
+    shim_dir="$(dirname "$(command -v node)")"
+  fi
+  if [ "$DRY_RUN" = "1" ]; then
+    say "DRY-RUN: corepack enable --install-directory $shim_dir"
+    say "DRY-RUN: fail before writing launch agents if yarn is missing"
+    YARN_BIN="$shim_dir/yarn"
+    return 0
+  fi
+  if ! command -v corepack >/dev/null 2>&1; then
+    echo "corepack is missing. Native Homebrew Node does not include yarn." >&2
+    exit 1
+  fi
+  if ! corepack enable --install-directory "$shim_dir"; then
+    echo "Could not install the yarn shim into $shim_dir." >&2
+    exit 1
+  fi
+  hash -r
+  yarn_bin=""
+  if [ -x "$shim_dir/yarn" ]; then
+    yarn_bin="$shim_dir/yarn"
+  elif command -v yarn >/dev/null 2>&1; then
+    yarn_bin="$(command -v yarn)"
+  fi
+  if [ -z "$yarn_bin" ] || [ ! -x "$yarn_bin" ]; then
+    echo "yarn is missing after corepack enable. Launch agents cannot start without it." >&2
+    exit 1
+  fi
+  YARN_BIN="$yarn_bin"
+  say "yarn: $YARN_BIN ($("$YARN_BIN" --version))"
+}
+
+check_api_bundle() {
+  if [ "$DRY_RUN" = "1" ]; then
+    say "DRY-RUN: yarn build:api and confirm the bundle loads under Node"
+    return 0
+  fi
+  if ! (
+    cd "$REPO_DIR"
+    node -e "require('@actual-app/api')"
+  ); then
+    echo "The Actual API bundle failed to load. Run yarn build:api from the repo root." >&2
+    exit 1
+  fi
 }
 
 install_native_homebrew() {
@@ -179,6 +254,7 @@ prepare_toolchain() {
     say "DRY-RUN: brew install --cask tailscale"
     say "DRY-RUN: confirm sqlite3 at /usr/bin/sqlite3"
     say "DRY-RUN: file \"\$(which node)\" must report arm64"
+    ensure_yarn
     return 0
   fi
 
@@ -191,6 +267,7 @@ prepare_toolchain() {
   hash -r
   prefer_native_path
   check_arm64_node
+  ensure_yarn
   if [ ! -x /usr/bin/sqlite3 ]; then
     echo "sqlite3 is required at /usr/bin/sqlite3." >&2
     exit 1
@@ -204,7 +281,8 @@ sync_repo() {
   if [ "$DRY_RUN" = "1" ]; then
     say "DRY-RUN: clone or update https://github.com/AaronVick/actual.git into $AARON_FINANCE_REPO"
     say "DRY-RUN: checkout $BRANCH and keep upstream https://github.com/actualbudget/actual.git"
-    say "DRY-RUN: yarn install && yarn build:browser"
+    say "DRY-RUN: yarn install && yarn build:browser && yarn workspace @actual-app/api run build"
+    check_api_bundle
     return 0
   fi
   if [ "$REPO_DIR" != "$AARON_FINANCE_REPO" ] && [ ! -d "$AARON_FINANCE_REPO/.git" ]; then
@@ -221,11 +299,12 @@ sync_repo() {
   fi
   (
     cd "$REPO_DIR"
-    corepack enable >/dev/null 2>&1 || true
     yarn install
     yarn build:browser
+    yarn workspace @actual-app/api run build
   )
   check_native_modules
+  check_api_bundle
 }
 
 write_secret() {
@@ -247,7 +326,7 @@ prepare_data() {
     say "DRY-RUN: write connections map for Personal and AaronVick"
     return 0
   fi
-  mkdir -p "$DATA_DIR" "$SECRETS_DIR" "$AARON_FINANCE_LOCAL_BACKUPS"
+  mkdir -p "$DATA_DIR" "$DATA_DIR/mcp-cache" "$DATA_DIR/api-cache" "$SECRETS_DIR" "$AARON_FINANCE_LOCAL_BACKUPS"
   chmod 700 "$DATA_DIR" "$SECRETS_DIR"
   write_secret "$PASSWORD_FILE" "$(openssl rand -base64 24 | tr -d '\n')"
   if [ ! -f "$MCP_CONFIG" ]; then
@@ -337,17 +416,22 @@ EOF
 
 start_services() {
   local agents="$HOME/Library/LaunchAgents"
-  local yarn_bin="/opt/homebrew/bin/yarn"
+  ensure_yarn
+  if [ -z "$YARN_BIN" ] || { [ "$DRY_RUN" != "1" ] && [ ! -x "$YARN_BIN" ]; }; then
+    echo "yarn is missing. Refusing to write launch agents." >&2
+    exit 1
+  fi
   if [ "$DRY_RUN" = "1" ]; then
     say "DRY-RUN: install launch agents for the server, MCP HTTP, and nightly backup"
+    say "DRY-RUN: launch agents will call $YARN_BIN"
     say "DRY-RUN: bind both services to 127.0.0.1"
     return 0
   fi
   mkdir -p "$agents"
   write_plist "com.aaronvick.actual" "$agents/com.aaronvick.actual.plist" \
-    "$yarn_bin" start:server
+    "$YARN_BIN" start:server
   write_plist "com.aaronvick.actual-mcp" "$agents/com.aaronvick.actual-mcp.plist" \
-    "$yarn_bin" workspace @actual-app/household-mcp start "$MCP_CONFIG"
+    "$YARN_BIN" workspace @actual-app/household-mcp start "$MCP_CONFIG"
   cat >"$agents/com.aaronvick.actual-backup.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -425,12 +509,14 @@ bootstrap_and_budgets() {
 handoff_simplefin() {
   say "SimpleFIN handoff:"
   say "1. Sign in at https://beta-bridge.simplefin.org/"
-  say "2. Create one app connection named Personal and link only: NorthWestern Mutual, Regions Bank, E*Trade, Acorns, Robinhood."
-  say "3. Create a second app connection named AaronVick and link only Mercury Bank. Add Fidelity Investments later on that same AaronVick connection."
+  say "2. Create one app connection named Personal. A SimpleFIN token can see every account on that login."
+  say "3. Create a second app connection named AaronVick. That token can also see every account."
   say "4. Save each setup token to a chmod 600 file, without pasting it into chat or logs:"
   say "   $SECRETS_DIR/simplefin-personal.token"
   say "   $SECRETS_DIR/simplefin-aaronvick.token"
-  say "5. Re-run this script. It stores each token on the matching budget only."
+  say "5. Re-run this script. It stores each token on the matching budget, then links only that book's institutions."
+  say "   Personal: NorthWestern Mutual, Regions Bank, E*Trade, Acorns, Robinhood."
+  say "   AaronVick: Mercury Bank now, and Fidelity Investments when those accounts appear."
   say "Mercury fallback, if SimpleFIN data is unusable: create a Mercury Read Only token and save it to $SECRETS_DIR/mercury.token"
   if [ "$DRY_RUN" = "1" ]; then
     say "DRY-RUN: claim SimpleFIN tokens only when those files exist"
@@ -441,8 +527,9 @@ handoff_simplefin() {
       cd "$REPO_DIR"
       ACTUAL_SERVER_URL="http://127.0.0.1:5006" \
         ACTUAL_PASSWORD_FILE="$PASSWORD_FILE" \
+        ACTUAL_API_DATA_DIR="$DATA_DIR/api-cache" \
         AARON_FINANCE_SECRETS="$SECRETS_DIR" \
-        yarn workspace @actual-app/household-mcp exec node "$REPO_DIR/packages/household-mcp/scripts/claim-simplefin.mjs"
+        yarn workspace @actual-app/household-mcp exec tsx "$REPO_DIR/packages/household-mcp/scripts/claim-simplefin.mjs"
     )
   fi
   if [ -f "$SECRETS_DIR/mercury.token" ]; then

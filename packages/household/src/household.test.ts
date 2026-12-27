@@ -12,6 +12,7 @@ import {
 import { expandSchedules, monthGrid, upcoming } from './calendar';
 import { applyRules, learnFromEdit } from './categorize';
 import {
+  accountBelongsToBook,
   assertConnectionEntity,
   connectionsFor,
   entityForInstitution,
@@ -295,6 +296,22 @@ describe('connections', () => {
     expect(() =>
       assertConnectionEntity('Regions Bank', 'personal'),
     ).not.toThrow();
+  });
+
+  it('links only the institutions that belong to each book', () => {
+    expect(accountBelongsToBook('personal', 'Regions Bank')).toBe(true);
+    expect(accountBelongsToBook('personal', 'Mercury Bank')).toBe(false);
+    expect(accountBelongsToBook('aaronvick', 'Mercury Bank')).toBe(true);
+    expect(accountBelongsToBook('aaronvick', 'Regions Bank')).toBe(false);
+    expect(accountBelongsToBook('aaronvick', 'Fidelity Investments')).toBe(
+      true,
+    );
+    expect(accountBelongsToBook('aaronvick', 'Fidelity Bank')).toBe(false);
+    expect(
+      accountBelongsToBook('personal', 'Northwestern Mutual Credit Union'),
+    ).toBe(false);
+    expect(accountBelongsToBook('personal', 'Robinhood Gold Card')).toBe(false);
+    expect(entityForInstitution('NorthWestern Mutual')).toBe('personal');
   });
 
   it('reads a holdings CSV of policy or brokerage values', () => {
