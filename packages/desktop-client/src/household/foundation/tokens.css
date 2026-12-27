@@ -1,0 +1,267 @@
+.household-root {
+  min-height: 100%;
+  background: var(--money-bg);
+  color: var(--money-text);
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.household-root a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.household-root button,
+.household-root input,
+.household-root select,
+.household-root textarea {
+  font: inherit;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.household-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 24px 16px;
+  border-bottom: 1px solid var(--money-line);
+  background: var(--money-panel);
+}
+
+.household-kicker {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--money-muted);
+}
+
+.household-title {
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.household-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.household-shell {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  gap: 22px;
+  padding: 22px 24px 96px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.household-shell main {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.household-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.household-nav a {
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--money-text);
+}
+
+.household-nav a[aria-current='page'],
+.household-nav a.is-active {
+  background: color-mix(in srgb, var(--money-accent) 16%, var(--money-panel));
+  font-weight: 650;
+}
+
+.household-home {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.household-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.household-card label,
+.household-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.household-card .household-choice {
+  margin: 4px 0 8px;
+}
+
+.household-card {
+  background: var(--money-panel);
+  border: 1px solid var(--money-line);
+  border-radius: 12px;
+  padding: 16px 16px 14px;
+}
+
+.household-card h2 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.household-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--money-line);
+}
+
+.household-row:last-child {
+  border-bottom: 0;
+}
+
+.household-muted {
+  color: color-mix(in srgb, var(--money-text) 78%, var(--money-bg));
+}
+
+.household-amount {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+  white-space: nowrap;
+}
+
+.household-register {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.household-register th,
+.household-register td {
+  text-align: left;
+  padding: 8px 8px;
+  border-bottom: 1px solid var(--money-line);
+  vertical-align: baseline;
+}
+
+.household-register th {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--money-muted);
+}
+
+.household-register td.num,
+.household-register th.num {
+  text-align: right;
+}
+
+.household-register td:first-child,
+.household-register td:nth-child(2) {
+  white-space: nowrap;
+}
+
+.household-accounts {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.household-account-button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 8px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.household-account-button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--money-accent) 16%, var(--money-panel));
+}
+
+.household-choice {
+  border: 1px solid var(--money-line);
+  background: var(--money-panel);
+  color: var(--money-text);
+  border-radius: 8px;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+
+.household-choice[aria-pressed='true'] {
+  border-color: var(--money-accent);
+  background: color-mix(in srgb, var(--money-accent) 18%, var(--money-panel));
+  font-weight: 650;
+}
+
+.household-field {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--money-line);
+  background: var(--money-bg);
+  color: var(--money-text);
+}
+
+.household-text-link {
+  border: 0;
+  background: none;
+  color: var(--money-accent);
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .household-root * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .household-shell,
+  .household-home,
+  .household-accounts {
+    grid-template-columns: 1fr;
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .household-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    overflow-x: visible;
+    max-width: 100%;
+  }
+
+  .household-nav a {
+    white-space: nowrap;
+  }
+
+  .household-split {
+    grid-template-columns: 1fr !important;
+  }
+}
